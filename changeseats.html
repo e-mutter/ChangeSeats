@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>固定席対応・席替えツール</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f7f6; color: #333; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        textarea { width: 90%; height: 100px; margin-bottom: 15px; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        .controls { margin-bottom: 20px; display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; }
+        button { padding: 10px 25px; font-size: 1rem; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #218838; }
+        
+        #result { 
+            display: grid; 
+            gap: 10px; 
+            margin-top: 20px; 
+            justify-content: center;
+        }
+        .seat { 
+            padding: 15px 5px; 
+            background: #fff; 
+            border: 2px solid #444; 
+            border-radius: 4px; 
+            font-size: 0.9rem;
+            position: relative;
+        }
+        .seat-num { font-size: 0.7rem; color: #888; position: absolute; top: 2px; left: 2px; }
+        .fixed-mark { background: #ffebee; border-color: #ff5252; } /* 固定席は色を変える */
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>席替えツール（固定席指定OK）</h2>
+
+    <p>1. 生徒の名前（1行に1人）</p>
+    <textarea id="nameInput" placeholder="田中&#13;佐藤&#13;鈴木..."></textarea>
+
+    <p>2. 固定したい席（例：田中:1）<br><small>※「名前:座席番号」で入力。座席番号は1から開始</small></p>
+    <textarea id="fixedInput" placeholder="田中:1&#13;鈴木:5" style="height: 60px;"></textarea>
+    
+    <div class="controls">
+        <div>列数: <input type="number" id="colCount" value="4" min="1" style="width: 40px;"></div>
+        <button onclick="executeSeatShuffle()">席替え実行！</button>
+    </div>
+
+    <div id="result"></div>
+</div>
+
+<script>
+function executeSeatShuffle() {
+    const nameText = document.getElementById('nameInput').value;
+    const fixedText = document.getElementById('fixedInput').value;
+    const colCount = parseInt(document.getElementById('colCount').value);
+    const resultDiv = document.getElementById('result');
+
+    // 1. データのクレンジング
+    const allNames = nameText.split(/\n/).map(n => n.trim()).filter(n => n !== "");
+    const fixedRules = fixedText.split(/\n/).map(r => r.trim()).filter(r => r !== "");
+
+    if (allNames.length === 0) return alert("名前を入力してください");
+
+    // 2. 固定席の情報を整理
+    const fixedMap = new Map(); // 座席番号(0-indexed) => 名前
+    const fixedNameSet = new Set(); // 固定された人の名前リスト
+
+    fixedRules.forEach(rule => {
+        const [name, pos] = rule.split(/[:：]/);
+        const index = parseInt(pos) - 1; // 1番→インデックス0
+        if (name && !isNaN(index) && index < allNames.length) {
+            fixedMap.set(index, name);
+            fixedNameSet.add(name);
+        }
+    });
+
+    // 3. 固定されていない「自由枠」の生徒を抽出
+    let freeNames = allNames.filter(name => !fixedNameSet.has(name));
+
+    // 4. 自由枠をシャッフル (Fisher-Yates)
+    for (let i = freeNames.length - 1; i > 0; i--) {
+        const r = Math.floor(Math.random() * (i + 1));
+        [freeNames[i], freeNames[r]] = [freeNames[r], freeNames[i]];
+    }
+
+    // 5. 座席の最終配列を作成
+    const finalLayout = new Array(allNames.length).fill(null);
+    
+    // まず固定席を埋める
+    fixedMap.forEach((name, index) => {
+        finalLayout[index] = { name: name, isFixed: true };
+    });
+
+    // 空いている席にシャッフルした生徒を順番に入れる
+    let freeIdx = 0;
+    for (let i = 0; i < finalLayout.length; i++) {
+        if (finalLayout[i] === null) {
+            finalLayout[i] = { name: freeNames[freeIdx], isFixed: false };
+            freeIdx++;
+        }
+    }
+
+    // 6. 描画
+    resultDiv.innerHTML = "";
+    resultDiv.style.gridTemplateColumns = `repeat(${colCount}, 100px)`;
+
+    finalLayout.forEach((seat, i) => {
+        const el = document.createElement('div');
+        el.className = `seat ${seat.isFixed ? 'fixed-mark' : ''}`;
+        el.innerHTML = `<span class="seat-num">${i + 1}</span>${seat.name || '空席'}`;
+        resultDiv.appendChild(el);
+    });
+}
+</script>
+
+</body>
+</html>
